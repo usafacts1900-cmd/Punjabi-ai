@@ -61,7 +61,7 @@ public class PopupActivity extends Activity {
         Button camBtn = new Button(this);
         camBtn.setText("Camera");
         camBtn.setOnClickListener(v -> {
-            try { startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), 102); } catch (Exception e) {}
+            try { startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), 102); } catch (Exception e) { resultBox.setText("Camera Error: " + e.getMessage()); }
         });
 
         row1.addView(pasteBtn); row1.addView(micBtn); row1.addView(camBtn);
@@ -131,8 +131,8 @@ public class PopupActivity extends Activity {
                 conn.setDoOutput(true);
 
                 String sysPrompt = isPunjabiToEng
-                    ? "Translate this Punjabi into 2 natural, short English replies for Instagram/WhatsApp chat. Keep it concise."
-                    : "Reply ONLY in plain text without any intro, outro, or markdown stars (*). Format strictly:\nਮਤਲਬ: (pure Punjabi meaning)\nਉਚਾਰਨ: (Punjabi pronunciation of hard English words only)\nਰਿਪਲਾਈ:\n1) (short English reply) - (Punjabi meaning)\n2) (short English reply) - (Punjabi meaning)";
+    ? "Reply ONLY in plain text without stars (*). Give 2 short English replies for this Punjabi text with Punjabi meaning."
+    : "Reply ONLY in simple Punjabi (Gurmukhi) without any intro or stars (*). Use strictly these 3 parts:\nਇਹ ਕੀ ਹੈ (ਮਤਲਬ): (Explain clearly in simple Punjabi)\nਕਿਵੇਂ ਬੋਲਣਾ ਹੈ (ਉਚਾਰਨ): (Write pronunciation of English words in Punjabi Gurmukhi)\nਤੁਸੀਂ ਇਹ ਰਿਪਲਾਈ ਕਰ ਸਕਦੇ ਹੋ:\n1) (Short English reply) - (Punjabi meaning)\n2) (Short English reply) - (Punjabi meaning)";
 
                 JSONObject body = new JSONObject();
                 body.put("model", model);

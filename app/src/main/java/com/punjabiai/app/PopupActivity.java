@@ -132,7 +132,7 @@ public class PopupActivity extends Activity {
 
                 String sysPrompt = isPunjabiToEng
                     ? "Translate this Punjabi into 2 natural, short English replies for Instagram/WhatsApp chat. Keep it concise."
-                    : "Give: 1) Pure Punjabi meaning (Gurmukhi), 2) Punjabi pronunciation of hard English words, 3) 2 short English reply suggestions with Punjabi meaning. Keep it brief.";
+                    : "Reply ONLY in plain text without any intro, outro, or markdown stars (*). Format strictly:\nਮਤਲਬ: (pure Punjabi meaning)\nਉਚਾਰਨ: (Punjabi pronunciation of hard English words only)\nਰਿਪਲਾਈ:\n1) (short English reply) - (Punjabi meaning)\n2) (short English reply) - (Punjabi meaning)";
 
                 JSONObject body = new JSONObject();
                 body.put("model", model);
@@ -162,7 +162,7 @@ public class PopupActivity extends Activity {
                 br.close();
 
                 String reply = new JSONObject(sb.toString()).getJSONArray("choices")
-                    .getJSONObject(0).getJSONObject("message").getString("content");
+                    .getJSONObject(0).getJSONObject("message").getString("content").replace("**", "").replace("*", "").trim();
                 runOnUiThread(() -> resultBox.setText(reply));
             } catch (Exception e) {
                 runOnUiThread(() -> resultBox.setText("Error: " + e.getMessage()));

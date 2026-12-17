@@ -13,7 +13,7 @@ import java.util.*;
 import java.util.regex.*;
 
 public class PopupActivity extends Activity {
-    private EditText inputBox;
+    private EditText inputBox, geminiKeyBox;
     private TextView resultBox;
     private TextToSpeech tts;
     private Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -43,6 +43,21 @@ public class PopupActivity extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(35, 35, 35, 35);
+
+        SharedPreferences prefs = getSharedPreferences("AI_PREFS", MODE_PRIVATE);
+        LinearLayout keyRow = new LinearLayout(this);
+        geminiKeyBox = new EditText(this);
+        geminiKeyBox.setHint("Gemini API Key...");
+        geminiKeyBox.setText(prefs.getString("gemini_key", ""));
+        Button saveKeyBtn = new Button(this);
+        saveKeyBtn.setText("Save Key");
+        saveKeyBtn.setOnClickListener(v -> {
+            prefs.edit().putString("gemini_key", geminiKeyBox.getText().toString().trim()).apply();
+            Toast.makeText(this, "Gemini Key Saved!", Toast.LENGTH_SHORT).show();
+        });
+        keyRow.addView(geminiKeyBox);
+        keyRow.addView(saveKeyBtn);
+        layout.addView(keyRow);
 
         inputBox = new EditText(this);
         inputBox.setHint("Dost se baat karein ya koi kaam bolein...");
@@ -138,7 +153,8 @@ public class PopupActivity extends Activity {
                     "Agar user koi app kholne ko bole toh jawab ke end mein [OPEN:AppName] likh (jaise [OPEN:Notes] ya [OPEN:YouTube]). " +
                     "Agar user kuch type karne ko bole toh [TYPE:text to write] likh.";
 
-                String finalReply = null;
+                String gKey = prefs.getString("gemini_key", "").trim();
+                String finalReply = !gKey.isEmpty() ? requestGeminiChat(gKey, sysPrompt, history) : null;
                 String usedModel = savedModel;
 
                 for (String m : fallbackModels) {
@@ -238,5 +254,38 @@ public class PopupActivity extends Activity {
     protected void onDestroy() {
         if (tts != null) { tts.stop(); tts.shutdown(); }
         super.onDestroy();
+    }
+
+    private String requestGeminiChat(String apiKey, String sysPrompt, JSONArray history) {
+        try {
+            URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8"));
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(25000);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setDoOutput(true);
+            JSONArray contents = new JSONArray();
+            for (int i = 0; i < history.length(); i++) {
+                JSONObject item = history.getJSONObject(i);
+                String role = "assistant".equals(item.optString("role")) ? "model" : "user";
+                JSONArray parts = new JSONArray().put(new JSONObject().put("text", item.optString("content", "")));
+                contents.put(new JSONObject().put("role", role).put("parts", parts));
+            }
+            JSONObject body = new JSONObject();
+            body.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", sysPrompt))));
+            body.put("contents", contents);
+            OutputStream os = conn.getOutputStream();
+            os.write(body.toString().getBytes("UTF-8"));
+            os.close();
+            if (conn.getResponseCode() != 200) return null;
+            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+            JSONObject json = new JSONObject(sb.toString());
+            return json.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", null);
+        } catch (Exception e) { return null; }
     }
 }

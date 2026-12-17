@@ -122,11 +122,11 @@ public class PopupActivity extends Activity {
         String savedModel = prefs.getString("model", "meta-llama/llama-3.3-70b-instruct:free");
 
         String[] fallbackModels = new String[]{
+            "openrouter/free",
             savedModel,
             "meta-llama/llama-3.3-70b-instruct:free",
             "google/gemma-3-27b-it:free",
-            "google/gemma-3-12b-it:free",
-            "qwen/qwen-2.5-72b-instruct:free"
+            "deepseek/deepseek-chat-v3-0324:free"
         };
 
         new Thread(() -> {
@@ -179,6 +179,8 @@ public class PopupActivity extends Activity {
             conn.setReadTimeout(20000);
             conn.setRequestProperty("Authorization", "Bearer " + key);
             conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("HTTP-Referer", "https://github.com/usafacts1900-cmd/Punjabi-ai");
+            conn.setRequestProperty("X-Title", "Punjabi AI");
             conn.setDoOutput(true);
 
             JSONArray msgs = new JSONArray();

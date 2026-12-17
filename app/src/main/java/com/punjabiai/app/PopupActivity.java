@@ -61,8 +61,7 @@ public class PopupActivity extends Activity {
         Button camBtn = new Button(this);
         camBtn.setText("Camera");
         camBtn.setOnClickListener(v -> {
-            try { startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), 102); }
-            catch (Exception e) { resultBox.setText("Camera Error: " + e.getMessage()); }
+            try { startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), 102); } catch (Exception e) {}
         });
 
         row1.addView(pasteBtn); row1.addView(micBtn); row1.addView(camBtn);
@@ -120,7 +119,7 @@ public class PopupActivity extends Activity {
         resultBox.setText("Soch raha hoon...");
         SharedPreferences prefs = getSharedPreferences("AI_PREFS", MODE_PRIVATE);
         String key = prefs.getString("api_key", "");
-        String model = prefs.getString("model", "google/gemma-3-27b-it:free");
+        String model = prefs.getString("model", "google/gemini-2.0-flash-exp:free");
 
         new Thread(() -> {
             try {
@@ -161,8 +160,7 @@ public class PopupActivity extends Activity {
                 br.close();
 
                 String reply = new JSONObject(sb.toString()).getJSONArray("choices")
-                    .getJSONObject(0).getJSONObject("message").getString("content")
-                    .replace("**", "").replace("*", "").trim();
+                    .getJSONObject(0).getJSONObject("message").getString("content").replace("**", "").replace("*", "").trim();
                 runOnUiThread(() -> resultBox.setText(reply));
             } catch (Exception e) {
                 runOnUiThread(() -> resultBox.setText("Error: " + e.getMessage()));

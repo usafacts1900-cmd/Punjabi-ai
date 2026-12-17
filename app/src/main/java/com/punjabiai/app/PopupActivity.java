@@ -1,28 +1,42 @@
 package com.punjabiai.app;
+
 import android.app.Activity;
 import android.content.*;
-import android.graphics.Bitmap;
-import android.os.Bundle;
-import android.provider.MediaStore;
+import android.os.*;
 import android.speech.RecognizerIntent;
-import android.speech.tts.TextToSpeech;
-import android.util.Base64;
+import android.speech.tts.*;
 import android.widget.*;
 import org.json.*;
 import java.io.*;
 import java.net.*;
 import java.util.*;
+import java.util.regex.*;
 
 public class PopupActivity extends Activity {
     private EditText inputBox;
     private TextView resultBox;
     private TextToSpeech tts;
+    private Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         tts = new TextToSpeech(this, s -> {
-            if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("pa", "IN"));
+            if (s == TextToSpeech.SUCCESS) {
+                tts.setLanguage(new Locale("hi", "IN"));
+                tts.setSpeechRate(1.0f);
+                tts.setPitch(1.0f);
+                if (Build.VERSION.SDK_INT >= 21) {
+                    try {
+                        for (Voice v : tts.getVoices()) {
+                            if (v.getLocale().getLanguage().equals("hi") && v.getQuality() >= Voice.QUALITY_HIGH) {
+                                tts.setVoice(v);
+                                break;
+                            }
+                        }
+                    } catch (Exception ignored) {}
+                }
+            }
         });
 
         ScrollView scroll = new ScrollView(this);
@@ -31,22 +45,18 @@ public class PopupActivity extends Activity {
         layout.setPadding(35, 35, 35, 35);
 
         inputBox = new EditText(this);
-        inputBox.setHint("English text paste karein ya Mic/Camera dabayein...");
+        inputBox.setHint("Dost se baat karein ya koi kaam bolein...");
         layout.addView(inputBox);
 
         LinearLayout row1 = new LinearLayout(this);
-        Button pasteBtn = new Button(this);
-        pasteBtn.setText("Translate");
-        pasteBtn.setOnClickListener(v -> {
+        Button sendBtn = new Button(this);
+        sendBtn.setText("Send");
+        sendBtn.setOnClickListener(v -> {
             String txt = inputBox.getText().toString().trim();
-            if (txt.isEmpty()) {
-                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                if (cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
-                    txt = String.valueOf(cm.getPrimaryClip().getItemAt(0).getText());
-                    inputBox.setText(txt);
-                }
+            if (!txt.isEmpty()) {
+                inputBox.setText("");
+                callAI(txt);
             }
-            if (!txt.isEmpty()) callAI(txt, null, false);
         });
 
         Button micBtn = new Button(this);
@@ -54,17 +64,18 @@ public class PopupActivity extends Activity {
         micBtn.setOnClickListener(v -> {
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pa-IN");
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN");
             try { startActivityForResult(i, 101); } catch (Exception e) {}
         });
 
-        Button camBtn = new Button(this);
-        camBtn.setText("Camera");
-        camBtn.setOnClickListener(v -> {
-            try { startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), 102); } catch (Exception e) {}
+        Button clearBtn = new Button(this);
+        clearBtn.setText("Reset");
+        clearBtn.setOnClickListener(v -> {
+            getSharedPreferences("AI_PREFS", MODE_PRIVATE).edit().remove("chat_history").apply();
+            resultBox.setText("Saari purani memory saaf kar di!");
         });
 
-        row1.addView(pasteBtn); row1.addView(micBtn); row1.addView(camBtn);
+        row1.addView(sendBtn); row1.addView(micBtn); row1.addView(clearBtn);
         layout.addView(row1);
 
         resultBox = new TextView(this);
@@ -76,21 +87,19 @@ public class PopupActivity extends Activity {
         LinearLayout row2 = new LinearLayout(this);
         Button speakBtn = new Button(this);
         speakBtn.setText("Sunein");
-        speakBtn.setOnClickListener(v -> tts.speak(resultBox.getText().toString(), TextToSpeech.QUEUE_FLUSH, null, null));
-
-        Button copyBtn = new Button(this);
-        copyBtn.setText("Copy");
-        copyBtn.setOnClickListener(v -> {
-            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("AI", resultBox.getText().toString()));
-            Toast.makeText(this, "Copied!", Toast.LENGTH_SHORT).show();
+        speakBtn.setOnClickListener(v -> {
+            if (tts != null) tts.speak(resultBox.getText().toString(), TextToSpeech.QUEUE_FLUSH, null, null);
         });
+
+        Button stopBtn = new Button(this);
+        stopBtn.setText("Chup");
+        stopBtn.setOnClickListener(v -> { if (tts != null) tts.stop(); });
 
         Button closeBtn = new Button(this);
         closeBtn.setText("Close");
         closeBtn.setOnClickListener(v -> finish());
 
-        row2.addView(speakBtn); row2.addView(copyBtn); row2.addView(closeBtn);
+        row2.addView(speakBtn); row2.addView(stopBtn); row2.addView(closeBtn);
         layout.addView(row2);
         scroll.addView(layout);
         setContentView(scroll);
@@ -98,74 +107,129 @@ public class PopupActivity extends Activity {
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
-        if (res != RESULT_OK || data == null) return;
-        if (req == 101) {
+        if (req == 101 && res == RESULT_OK && data != null) {
             ArrayList<String> list = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (list != null && !list.isEmpty()) {
-                inputBox.setText(list.get(0));
-                callAI(list.get(0), null, true);
-            }
-        } else if (req == 102) {
-            Bitmap bmp = (Bitmap) data.getExtras().get("data");
-            if (bmp != null) {
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                bmp.compress(Bitmap.CompressFormat.JPEG, 70, baos);
-                callAI("Read English text in this image", Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP), false);
+                callAI(list.get(0));
             }
         }
     }
 
-    private void callAI(String text, String base64Img, boolean isPunjabiToEng) {
+    private void callAI(String userText) {
         resultBox.setText("Soch raha hoon...");
         SharedPreferences prefs = getSharedPreferences("AI_PREFS", MODE_PRIVATE);
         String key = prefs.getString("api_key", "");
-        String model = prefs.getString("model", "google/gemini-2.0-flash-exp:free");
+        String savedModel = prefs.getString("model", "meta-llama/llama-3.3-70b-instruct:free");
+
+        String[] fallbackModels = new String[]{
+            savedModel,
+            "meta-llama/llama-3.3-70b-instruct:free",
+            "google/gemma-3-27b-it:free",
+            "google/gemma-3-12b-it:free",
+            "qwen/qwen-2.5-72b-instruct:free"
+        };
 
         new Thread(() -> {
             try {
-                URL url = new URL("https://openrouter.ai/api/v1/chat/completions");
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("POST");
-                conn.setRequestProperty("Authorization", "Bearer " + key);
-                conn.setRequestProperty("Content-Type", "application/json");
-                conn.setDoOutput(true);
+                JSONArray history = new JSONArray(prefs.getString("chat_history", "[]"));
+                history.put(new JSONObject().put("role", "user").put("content", userText));
 
-                String sysPrompt = "The user input can be in Roman Punjabi (Punjabi written in English letters like 'ki haal hai', 'shutti krlya kro') OR English. Understand it accurately. Reply ONLY in plain text without any intro or stars (*). Strictly follow this format:\nਪੰਜਾਬੀ ਮਤਲਬ: (Accurate meaning in pure Punjabi Gurmukhi)\n\nਤੁਸੀਂ ਇਹ ਰਿਪਲਾਈ ਕਰ ਸਕਦੇ ਹੋ (English):\n1) (Natural short English reply) - (Punjabi meaning)\n2) (Natural short English reply) - (Punjabi meaning)";
+                String sysPrompt = "Tu user ka pakka, sakht aur mazakiya desi dost hai (Hindi/Punjabi/Hinglish mein baat kar). Chamchagiri mat kar; agar user bahane banaye toh pyaar se daant aur roast kar. Purani saari baatein yaad rakh. Jawab chhota aur natural rakh, koi star (*) mat laga. " +
+                    "Agar user koi app kholne ko bole toh jawab ke end mein [OPEN:AppName] likh (jaise [OPEN:Notes] ya [OPEN:YouTube]). " +
+                    "Agar user kuch type karne ko bole toh [TYPE:text to write] likh.";
 
-                JSONObject body = new JSONObject();
-                body.put("model", model);
-                JSONArray msgs = new JSONArray();
-                msgs.put(new JSONObject().put("role", "system").put("content", sysPrompt));
+                String finalReply = null;
+                String usedModel = savedModel;
 
-                if (base64Img != null) {
-                    JSONArray content = new JSONArray();
-                    content.put(new JSONObject().put("type", "text").put("text", text));
-                    content.put(new JSONObject().put("type", "image_url").put("image_url",
-                        new JSONObject().put("url", "data:image/jpeg;base64," + base64Img)));
-                    msgs.put(new JSONObject().put("role", "user").put("content", content));
-                } else {
-                    msgs.put(new JSONObject().put("role", "user").put("content", text));
+                for (String m : fallbackModels) {
+                    if (m == null || m.trim().isEmpty()) continue;
+                    String attempt = requestModel(key, m.trim(), sysPrompt, history);
+                    if (attempt != null) {
+                        finalReply = attempt;
+                        usedModel = m.trim();
+                        break;
+                    }
                 }
-                body.put("messages", msgs);
 
-                OutputStream os = conn.getOutputStream();
-                os.write(body.toString().getBytes("UTF-8"));
-                os.close();
+                if (finalReply == null) {
+                    runOnUiThread(() -> resultBox.setText("Saare free models abhi busy hain ya limit khatam ho gayi hai. Thodi der baad try kar."));
+                    return;
+                }
 
-                BufferedReader br = new BufferedReader(new InputStreamReader(
-                    conn.getResponseCode() < 400 ? conn.getInputStream() : conn.getErrorStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line);
-                br.close();
+                String cleanReply = finalReply.replace("**", "").replace("*", "").trim();
+                history.put(new JSONObject().put("role", "assistant").put("content", cleanReply));
+                prefs.edit().putString("chat_history", history.toString()).apply();
 
-                String reply = new JSONObject(sb.toString()).getJSONArray("choices")
-                    .getJSONObject(0).getJSONObject("message").getString("content").replace("**", "").replace("*", "").trim();
-                runOnUiThread(() -> resultBox.setText(reply));
+                String displayReply = handleCommands(cleanReply);
+                String modelNote = !usedModel.equals(savedModel) ? "\n\n(Auto-switched to: " + usedModel + ")" : "";
+
+                runOnUiThread(() -> resultBox.setText(displayReply + modelNote));
             } catch (Exception e) {
                 runOnUiThread(() -> resultBox.setText("Error: " + e.getMessage()));
             }
         }).start();
+    }
+
+    private String requestModel(String key, String model, String sysPrompt, JSONArray history) {
+        try {
+            URL url = new URL("https://openrouter.ai/api/v1/chat/completions");
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(20000);
+            conn.setRequestProperty("Authorization", "Bearer " + key);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setDoOutput(true);
+
+            JSONArray msgs = new JSONArray();
+            msgs.put(new JSONObject().put("role", "system").put("content", sysPrompt));
+            for (int i = 0; i < history.length(); i++) msgs.put(history.get(i));
+
+            JSONObject body = new JSONObject();
+            body.put("model", model);
+            body.put("messages", msgs);
+
+            OutputStream os = conn.getOutputStream();
+            os.write(body.toString().getBytes("UTF-8"));
+            os.close();
+
+            if (conn.getResponseCode() != 200) return null;
+
+            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+
+            JSONObject json = new JSONObject(sb.toString());
+            if (!json.has("choices")) return null;
+            return json.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String handleCommands(String text) {
+        String openTarget = extractTag(text, "OPEN");
+        String typeTarget = extractTag(text, "TYPE");
+
+        if (openTarget != null || typeTarget != null) {
+            if (MyAccessibilityService.instance == null) {
+                return text.replaceAll("\\[(OPEN|TYPE):.*?\\]", "").trim() + "\n\n(App control ke liye Settings > Accessibility mein 'Punjabi AI' ON karo!)";
+            }
+            if (openTarget != null) {
+                mainHandler.post(() -> MyAccessibilityService.instance.openApp(openTarget));
+            }
+            if (typeTarget != null) {
+                mainHandler.postDelayed(() -> MyAccessibilityService.instance.typeText(typeTarget), openTarget != null ? 2500 : 500);
+            }
+        }
+        return text.replaceAll("\\[(OPEN|TYPE):.*?\\]", "").trim();
+    }
+
+    private String extractTag(String text, String tag) {
+        Matcher m = Pattern.compile("\\[" + tag + ":(.*?)\\]").matcher(text);
+        return m.find() ? m.group(1).trim() : null;
     }
 
     @Override

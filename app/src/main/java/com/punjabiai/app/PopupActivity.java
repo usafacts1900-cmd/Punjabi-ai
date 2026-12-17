@@ -131,9 +131,7 @@ public class PopupActivity extends Activity {
                 conn.setRequestProperty("Content-Type", "application/json");
                 conn.setDoOutput(true);
 
-                String sysPrompt = isPunjabiToEng
-                    ? "Reply ONLY in plain text without stars (*). Give 2 short English replies for this Punjabi text with Punjabi meaning."
-                    : "Reply ONLY in simple Punjabi (Gurmukhi) without any intro or stars (*). Use strictly these 3 parts:\nਇਹ ਕੀ ਹੈ (ਮਤਲਬ): (Explain clearly in simple Punjabi)\nਕਿਵੇਂ ਬੋਲਣਾ ਹੈ (ਉਚਾਰਨ): (Write pronunciation of English words in Punjabi Gurmukhi)\nਤੁਸੀਂ ਇਹ ਰਿਪਲਾਈ ਕਰ ਸਕਦੇ ਹੋ:\n1) (Short English reply) - (Punjabi meaning)\n2) (Short English reply) - (Punjabi meaning)";
+                String sysPrompt = "Reply ONLY in pure Punjabi (Gurmukhi). Do NOT write any English words, intro, or stars (*). Strictly follow this format:\nਪੰਜਾਬੀ ਮਤਲਬ: (Direct Punjabi meaning)\n\nਇਹ ਕੀ ਹੈ ਅਤੇ ਕਿਸ ਕੰਮ ਆਉਂਦਾ ਹੈ: (Explain clearly in simple Punjabi what this is and what it is used for)\n\nਤੁਸੀਂ ਇਹ ਰਿਪਲਾਈ ਕਰ ਸਕਦੇ ਹੋ:\n1) (Short reply in Punjabi)\n2) (Short reply in Punjabi)";
 
                 JSONObject body = new JSONObject();
                 body.put("model", model);
